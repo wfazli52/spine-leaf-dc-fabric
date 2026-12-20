@@ -1,0 +1,13 @@
+[project]
+name = "spine-leaf-dc-fabric"
+version = "1.0.0"
+description = "Spine-leaf BGP EVPN/VXLAN data center fabric lab (FRRouting + containerlab), generated from one YAML file"
+requires-python = ">=3.10"
+dependencies = ["jinja2>=3.1", "pyyaml>=6.0"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

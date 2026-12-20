@@ -1,0 +1,89 @@
+# =============================================================================
+# fabric.yml — the single source of truth for the spine-leaf EVPN/VXLAN lab.
+#
+# Everything under clab/ and the generated docs (ip-plan, cabling matrix,
+# topology diagram) is rendered from this file by `python -m fabricgen`.
+# Edit this file, re-run the generator, never hand-edit the generated output.
+# =============================================================================
+
+fabric:
+  name: dcfabric
+  frr_image: quay.io/frrouting/frr:10.2.1
+  host_image: nicolaka/netshoot:v0.13
+  # Fabric-wide admin value used for every EVPN route-target (RT = 65000:<VNI>).
+  # Each leaf has its own ASN (RFC 7938), so auto-derived RTs (ASN:VNI) would
+  # never match between leaves — explicit RTs keep import/export symmetric.
+  rt_admin: 65000
+  # Distributed anycast gateway: every leaf answers on the same GW IP + MAC.
+  anycast_gw_mac: "00:00:5e:00:01:01"
+  vxlan_port: 4789
+  pools:
+    loopbacks: 10.0.0.0/24      # router-id + VTEP source, one /32 per switch
+    p2p: 10.0.1.0/24            # leaf<->spine /31s, allocated in order
+    mgmt: 172.20.20.0/24        # containerlab out-of-band management network
+
+# RFC 7938 ASN plan: all spines share one ASN (prevents leaf->spine->spine path
+# hunting via AS-path loop detection); every leaf gets its own private ASN.
+spines:
+  - { name: spine1, asn: 65100, loopback: 10.0.0.1, rack: R1, ru: 40 }
+  - { name: spine2, asn: 65100, loopback: 10.0.0.2, rack: R1, ru: 38 }
+
+leaves:
+  - { name: leaf1,   asn: 65101, loopback: 10.0.0.11, role: server, rack: R2, ru: 42 }
+  - { name: leaf2,   asn: 65102, loopback: 10.0.0.12, role: server, rack: R2, ru: 41 }
+  - { name: leaf3,   asn: 65103, loopback: 10.0.0.13, role: server, rack: R3, ru: 42 }
+  - { name: border1, asn: 65104, loopback: 10.0.0.14, role: border, rack: R1, ru: 36 }
+
+# Tenants = VRFs. Each VRF gets one L3VNI (symmetric IRB, routed between
+# leaves) and one L2VNI per server VLAN (bridged between leaves).
+tenants:
+  - name: RED
+    table: 1001
+    l3vni: 50001
+    vlans:
+      - { id: 10, name: web, vni: 10010, subnet: 10.10.10.0/24, gateway: 10.10.10.1 }
+      - { id: 20, name: app, vni: 10020, subnet: 10.10.20.0/24, gateway: 10.10.20.1 }
+  - name: BLUE
+    table: 1002
+    l3vni: 50002
+    vlans:
+      - { id: 30, name: db,     vni: 10030, subnet: 10.30.30.0/24, gateway: 10.30.30.1 }
+      - { id: 40, name: backup, vni: 10040, subnet: 10.40.40.0/24, gateway: 10.40.40.1 }
+
+# Servers. A host attached to two leaves is dual-homed with LACP; the two leaves
+# form an EVPN multihoming (ESI-LAG) pair — the standards-based MLAG replacement.
+hosts:
+  - name: host1
+    tenant: RED
+    vlan: 10
+    ip: 10.10.10.11/24
+    attach: [leaf1, leaf2]
+    esi: { id: 1, sys_mac: "44:38:39:ff:ff:01" }
+  - { name: host2, tenant: RED,  vlan: 10, ip: 10.10.10.12/24, attach: [leaf3] }
+  - { name: host3, tenant: RED,  vlan: 20, ip: 10.10.20.13/24, attach: [leaf3] }
+  - { name: host4, tenant: BLUE, vlan: 30, ip: 10.30.30.14/24, attach: [leaf1] }
+  - { name: host5, tenant: BLUE, vlan: 40, ip: 10.40.40.15/24, attach: [leaf3] }
+
+# Border leaf hands each VRF to an external (WAN/Internet edge) router over an
+# 802.1Q sub-interface, with a per-VRF eBGP session.
+external:
+  name: ext-rtr
+  asn: 65200
+  border: border1
+  rack: R1
+  ru: 30
+  # Prefixes the external router originates (simulated WAN / Internet).
+  prefixes: [192.0.2.1/32, 198.51.100.1/32]
+  handoffs:
+    - { tenant: RED,  vlan: 100, subnet: 172.16.100.0/31 }
+    - { tenant: BLUE, vlan: 200, subnet: 172.16.200.0/31 }
+
+# Physical build data used for the cabling matrix.
+physical:
+  leaf_model: "48x 25G SFP28 + 8x 100G QSFP28"
+  spine_model: "32x 100G QSFP28"
+  leaf_uplink_first_port: 49    # Ethernet1/49.. face the spines
+  cables:
+    fabric:   "100G QSFP28 SR4, MPO-12 OM4"
+    server:   "25G SFP28 DAC, 3 m"
+    external: "10G SFP+ LR, LC-LC OS2"

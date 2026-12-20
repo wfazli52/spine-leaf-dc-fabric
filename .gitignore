@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# containerlab runtime state
+clab/clab-*/
+clab/.*.clab.yml.bak
