@@ -1,5 +1,7 @@
 # Spine-Leaf Data Center Fabric: eBGP underlay, BGP EVPN/VXLAN overlay
 
+[![CI](https://github.com/wfazli52/spine-leaf-dc-fabric/actions/workflows/ci.yml/badge.svg)](https://github.com/wfazli52/spine-leaf-dc-fabric/actions/workflows/ci.yml)
+
 A complete, reproducible data center fabric lab built with free tools
 (**FRRouting** + **containerlab**), with every config generated from one YAML
 source of truth and checked by automated tests.
